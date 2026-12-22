@@ -2,6 +2,8 @@ package com.shyam.tbdguesthousebackend.exception;
 
 import com.shyam.tbdguesthousebackend.dto.ErrorResponse;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.dao.CannotAcquireLockException;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -54,5 +56,15 @@ public class GlobalExceptionHandler {
             details
         );
         return ResponseEntity.status(status).body(body);
+    }
+
+    @ExceptionHandler({PessimisticLockingFailureException.class, CannotAcquireLockException.class})
+    public ResponseEntity<ErrorResponse> handleLockConflict(Exception ex, HttpServletRequest request) {
+        return build(
+                HttpStatus.CONFLICT,
+                "Booking contention occurred; please retry",
+                request.getRequestURI(),
+                List.of()
+        );
     }
 }

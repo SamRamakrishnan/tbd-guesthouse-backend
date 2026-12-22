@@ -1,14 +1,40 @@
+server:
+  port: 8080
+
 spring:
+  application:
+    name: tbd-guesthouse-backend
+
   datasource:
-    url: jdbc:h2:file:./data/tbd-guesthouse;AUTO_SERVER=TRUE
+    url: jdbc:h2:file:./data/tbd-guesthouse;MODE=PostgreSQL;AUTO_SERVER=TRUE;LOCK_TIMEOUT=10000
     driver-class-name: org.h2.Driver
     username: sa
     password:
+
   jpa:
+    open-in-view: false
     hibernate:
       ddl-auto: update
-    show-sql: true
+    show-sql: false
+    properties:
+      hibernate:
+        format_sql: true
+
   h2:
     console:
       enabled: true
       path: /h2-console
+      settings:
+        web-allow-others: false
+        trace: false
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+
+logging:
+  level:
+    com.tbd.guesthouse: INFO
+    org.hibernate.SQL: WARN

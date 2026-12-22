@@ -1,12 +1,16 @@
 package com.shyam.tbdguesthousebackend.service;
 
-import com.shyam.tbdguesthousebackend.dto.*;
+import com.shyam.tbdguesthousebackend.dto.BookingResponse;
+import com.shyam.tbdguesthousebackend.dto.CreateBookingRequest;
+import com.shyam.tbdguesthousebackend.dto.CreateRoomTypeRequest;
+import com.shyam.tbdguesthousebackend.dto.RoomTypeResponse;
 import com.shyam.tbdguesthousebackend.entity.Booking;
 import com.shyam.tbdguesthousebackend.entity.RoomTypeInventory;
 import com.shyam.tbdguesthousebackend.exception.ConflictException;
 import com.shyam.tbdguesthousebackend.exception.NotFoundException;
 import com.shyam.tbdguesthousebackend.repository.BookingRepository;
 import com.shyam.tbdguesthousebackend.repository.RoomTypeInventoryRepository;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -34,10 +38,21 @@ public class RoomBookingService {
                 );
             });
 
-        RoomTypeInventory saved = inventoryRepository.save(
-            new RoomTypeInventory(normalizedName, request.night(), request.checkInTime(), request.availableRooms())
-        );
-        return toRoomTypeResponse(saved);
+        try {
+            RoomTypeInventory saved = inventoryRepository.saveAndFlush(
+                new RoomTypeInventory(
+                    normalizedName,
+                    request.night(),
+                    request.checkInTime(),
+                    request.availableRooms()
+                )
+            );
+            return toRoomTypeResponse(saved);
+        } catch (DataIntegrityViolationException ex) {
+            throw new ConflictException(
+                "Room type '" + normalizedName + "' already exists for night " + request.night()
+            );
+        }
     }
 
     @Transactional(readOnly = true)
@@ -52,10 +67,12 @@ public class RoomBookingService {
 
     @Transactional
     public BookingResponse createBooking(CreateBookingRequest request) {
+        String normalizedName = request.roomType().trim();
+
         RoomTypeInventory inventory = inventoryRepository
-            .findByNameIgnoreCaseAndStayDate(request.roomType().trim(), request.night())
+            .findForUpdate(normalizedName, request.night())
             .orElseThrow(() -> new NotFoundException(
-                "Room type '" + request.roomType() + "' not found for night " + request.night()
+                "Room type '" + normalizedName + "' not found for night " + request.night()
             ));
 
         if (request.rooms() > inventory.getRemainingRooms()) {
@@ -64,11 +81,21 @@ public class RoomBookingService {
             );
         }
 
-        inventory.deductRooms(request.rooms());
-        Booking saved = bookingRepository.save(
-            new Booking(inventory, request.rooms(), request.devoteeName().trim(), request.phoneNumber().trim())
-        );
-        return toBookingResponse(saved);
+        try {
+            inventory.deductRooms(request.rooms());
+            Booking saved = bookingRepository.save(
+                new Booking(
+                    inventory,
+                    request.rooms(),
+                    request.devoteeName().trim(),
+                    request.phoneNumber().trim()
+                )
+            );
+            inventoryRepository.flush();
+            return toBookingResponse(saved);
+        } catch (DataIntegrityViolationException ex) {
+            throw new ConflictException("Rooms are no longer available for this night");
+        }
     }
 
     @Transactional(readOnly = true)
